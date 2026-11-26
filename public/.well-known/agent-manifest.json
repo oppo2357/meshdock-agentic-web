@@ -1,0 +1,95 @@
+{
+  "spec_profile": "worldwide-agentic-web-mvp/0.3",
+  "brand": "MeshDock Open Agentic Web Hub",
+  "networks": [
+    {
+      "name": "meshdock_verifier",
+      "front_man": "mesh_orchestrator",
+      "hocon": "./meshdock_verifier.network.json",
+      "description": "Audit Open Agentic Web MVP 0.3 manifests, verify CORS & peer policies, enforce consent boundaries, and federate tasks to approved peer agent networks.",
+      "tags": [
+        "agentified-website",
+        "conformance-verifier",
+        "trust-boundary",
+        "building-block"
+      ],
+      "sample_queries": [
+        "Audit MeshDock's own agent-manifest.json for MVP Profile 0.3 conformance",
+        "Check if peer linking enforces explicit visitor consent and zero credential leakage",
+        "Ask the Kyoto Transit peer network for a step-free route from Kyoto Station to Arashiyama"
+      ]
+    },
+    {
+      "name": "kyoto_transit_concierge",
+      "front_man": "kyoto_route_agent",
+      "hocon": "./kyoto_transit_concierge.network.json",
+      "description": "Peer agent network providing step-free accessible transit routes, IC card guidance, and station transfer timings in Kyoto.",
+      "tags": [
+        "agentified-website",
+        "peer-network",
+        "civic-transit"
+      ],
+      "sample_queries": [
+        "Find a step-free wheelchair-accessible route from Kyoto Station to Arashiyama",
+        "What IC transit cards work on Kyoto subway and JR Sagano Line?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://oppo2357.github.io",
+    "https://raw.githubusercontent.com"
+  ],
+  "peer_policy": {
+    "mode": "allowlist",
+    "deny_origins": [],
+    "require_explicit_consent": true,
+    "forward_credentials": false,
+    "note": "Loads only peer origins in allowed_peers after explicit visitor approval; BYOK router keys never leave the caller tab."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "meshdock_verifier",
+    "front_man": "mesh_orchestrator",
+    "available": false,
+    "reason": "Static CORS-enabled GitHub Pages bundle; browser runtime executes agent graphs client-side."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "meshdock_verifier",
+        "front_man": "mesh_orchestrator",
+        "aliases": ["meshdock", "meshdock_verifier"],
+        "url": "./meshdock_verifier.network.json"
+      },
+      {
+        "network": "kyoto_transit_concierge",
+        "front_man": "kyoto_route_agent",
+        "aliases": ["kyoto_transit", "kyoto_route_agent"],
+        "url": "./kyoto_transit_concierge.network.json"
+      }
+    ],
+    "imports": [
+      {
+        "alias": "kyoto_transit",
+        "url": "./kyoto_transit_concierge.network.json",
+        "origin": "https://oppo2357.github.io"
+      }
+    ],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained": true
+  }
+}

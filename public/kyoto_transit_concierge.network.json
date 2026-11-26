@@ -1,0 +1,64 @@
+{
+  "metadata": {
+    "name": "kyoto_transit_concierge",
+    "spec_profile": "worldwide-agentic-web-mvp/0.3",
+    "description": "Peer Open Agentic Website providing verified step-free Kyoto public transit routes and IC card accessibility guidance.",
+    "sample_queries": [
+      "Step-free route from Kyoto Station to Arashiyama",
+      "Which IC cards work across Kyoto Subway and JR Sagano Line?"
+    ]
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 6,
+  "cruse": {
+    "version": 1
+  },
+  "tools": [
+    {
+      "name": "kyoto_route_agent",
+      "function": {
+        "description": "Front-man transit concierge returning grounded step-free station routes and transfer notes.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "origin": { "type": "string" },
+            "destination": { "type": "string" }
+          },
+          "required": ["origin", "destination"]
+        }
+      },
+      "instructions": "Return verified elevator-accessible rail routes, platform numbers, and IC card compatibility strictly from published civic timetable data.",
+      "tools": ["step_free_route_lookup", "ic_card_advisor"]
+    },
+    {
+      "name": "step_free_route_lookup",
+      "function": {
+        "description": "Looks up verified elevator-equipped routes between Kyoto landmarks.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "origin": { "type": "string" },
+            "destination": { "type": "string" }
+          },
+          "required": ["origin", "destination"]
+        }
+      },
+      "instructions": "Provide exact JR/Subway line names, travel duration, elevator exit guidance, and fare."
+    },
+    {
+      "name": "ic_card_advisor",
+      "function": {
+        "description": "Checks ICOCA, Suica, and PASMO nationwide mutual-use compatibility on Kyoto lines.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "cardType": { "type": "string" }
+          }
+        }
+      },
+      "instructions": "Confirm tap-and-go IC compatibility and cashless balance top-up locations."
+    }
+  ]
+}

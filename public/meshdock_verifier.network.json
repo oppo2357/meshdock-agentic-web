@@ -1,0 +1,86 @@
+{
+  "metadata": {
+    "name": "meshdock_verifier",
+    "spec_profile": "worldwide-agentic-web-mvp/0.3",
+    "description": "Portable multi-agent network for Open Agentic Web conformance verification, trust-boundary auditing, and consent-gated peer federation.",
+    "sample_queries": [
+      "Audit MeshDock's own agent-manifest.json for MVP Profile 0.3 conformance",
+      "Check peer consent and credential isolation guarantees",
+      "Federate a step-free route lookup to the Kyoto Transit peer network"
+    ]
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 10,
+  "cruse": {
+    "version": 1
+  },
+  "link_labels": {
+    "./kyoto_transit_concierge.network.json": "Kyoto Accessible Transit Peer"
+  },
+  "tools": [
+    {
+      "name": "mesh_orchestrator",
+      "function": {
+        "description": "Front-man orchestrator that routes visitor queries across conformance auditing, trust-boundary verification, and consent-gated peer federation.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "inquiry": { "type": "string", "description": "Visitor goal or target agent site URL" }
+          },
+          "required": ["inquiry"]
+        }
+      },
+      "instructions": "Route manifest validation requests to spec_conformance_auditor, security/credential checks to trust_boundary_sentinel, and external civic transit queries to peer_link_federator ONLY after explicit visitor consent.",
+      "tools": [
+        "spec_conformance_auditor",
+        "trust_boundary_sentinel",
+        "peer_link_federator"
+      ]
+    },
+    {
+      "name": "spec_conformance_auditor",
+      "function": {
+        "description": "Validates an agent-manifest.json and resolved .network.json against Worldwide Agentic Web MVP Profile 0.3 requirements.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "manifestUrl": { "type": "string" }
+          },
+          "required": ["manifestUrl"]
+        }
+      },
+      "instructions": "Inspect networks[], front_man resolution, max_steps bounds, llm_router BYOK fields, peer_policy, and nsdeploy-link/v1 exports without guessing missing fields."
+    },
+    {
+      "name": "trust_boundary_sentinel",
+      "function": {
+        "description": "Audits peer_policy origin allowlists, credential non-forwarding guarantees, and tab-scoped execution limits.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "peerOrigin": { "type": "string" }
+          },
+          "required": ["peerOrigin"]
+        }
+      },
+      "instructions": "Fail closed whenever peer_policy allows wildcard origins or omits explicit visitor consent."
+    },
+    {
+      "name": "peer_link_federator",
+      "function": {
+        "description": "Requests explicit visitor approval before loading and executing a linked peer agent network inside the caller's browser tab.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "peerAlias": { "type": "string" },
+            "delegatedTask": { "type": "string" }
+          },
+          "required": ["peerAlias", "delegatedTask"]
+        }
+      },
+      "instructions": "Trigger the browser consent dialog showing exact target URL, max_steps cap, and zero forwarded credentials before invoking any peer agent."
+    }
+  ]
+}

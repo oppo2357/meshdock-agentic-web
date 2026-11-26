@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "meshdock_verifier",
+  "front_man": "mesh_orchestrator",
+  "available": false,
+  "reason": "Static CORS-enabled bundle; browser runtime executes portable agent graphs locally with optional visitor BYOK router."
+}

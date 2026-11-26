@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "meshdock_verifier": {
+      "kyoto_transit": "./kyoto_transit_concierge.network.json"
+    },
+    "kyoto_transit_concierge": {}
+  }
+}
