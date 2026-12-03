@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   Globe,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   auditOpenAgenticSite,
+  isOriginAllowedByManifest,
   runDeterministicPeerTransit,
   type AgentManifest,
   type AgentNetworkDoc,
@@ -22,12 +23,20 @@ const COGNIZANT_EXAMPLE_MANIFEST =
   "https://raw.githubusercontent.com/cognizant-ai-labs/agentic-web/main/examples/guesthouse_agentified/agent-manifest.json";
 
 export default function App() {
-  const [manifestUrl, setManifestUrl] = useState<string>("./agent-manifest.json");
+  const [manifestUrl, setManifestUrl] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const p = new URLSearchParams(window.location.search).get("manifest");
+      if (p && (/^https?:\/\//i.test(p) || p.startsWith("./"))) return p;
+    }
+    return "./agent-manifest.json";
+  });
+  const [auditedManifest, setAuditedManifest] = useState<AgentManifest | null>(null);
   const [report, setReport] = useState<ConformanceReport | null>(null);
   const [loadingAudit, setLoadingAudit] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  // BYOK Mozilla Otari / OpenAI-compatible router settings (strictly caller-tab localStorage)
+  // BYOK Mozilla Otari / OpenAI-compatible router settings (strictly caller-tab memory)
   const [routerUrl, setRouterUrl] = useState("https://api.otari.ai/api/v1");
   const [byokKey, setByokKey] = useState("");
   const [showRouterBox, setShowRouterBox] = useState(false);
@@ -39,6 +48,8 @@ export default function App() {
   const [pendingConsent, setPendingConsent] = useState<{
     peerName: string;
     peerNetworkUrl: string;
+    resolvedOrigin: string;
+    allowlistVerdict: string;
     delegatedQuery: string;
     maxSteps: number;
   } | null>(null);
@@ -46,31 +57,64 @@ export default function App() {
   const [traceSteps, setTraceSteps] = useState<ExecutionTraceStep[]>([]);
 
   const runLiveAudit = async (targetUrl: string) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const timer = window.setTimeout(() => ctrl.abort(), 12000);
+
     setLoadingAudit(true);
     setAuditError(null);
     try {
-      const mRes = await fetch(targetUrl);
+      const resolvedManifest = new URL(targetUrl, window.location.href);
+      if (resolvedManifest.protocol !== "https:" && resolvedManifest.protocol !== "http:") {
+        throw new Error("Only http:// and https:// manifest URLs are permitted.");
+      }
+      const mRes = await fetch(resolvedManifest.href, {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal: ctrl.signal,
+      });
       if (!mRes.ok) throw new Error(`Manifest fetch HTTP ${mRes.status}`);
       const manifest = (await mRes.json()) as AgentManifest;
-      const firstNet = manifest.networks?.[0];
+      setAuditedManifest(manifest);
+
+      const firstNet = Array.isArray(manifest?.networks) ? manifest.networks[0] : undefined;
       let netDoc: AgentNetworkDoc | null = null;
       if (firstNet?.hocon) {
-        const resolvedNetUrl = new URL(firstNet.hocon, new URL(targetUrl, window.location.href)).href;
-        const nRes = await fetch(resolvedNetUrl);
-        if (nRes.ok) {
-          netDoc = (await nRes.json()) as AgentNetworkDoc;
+        const resolvedNetUrl = new URL(firstNet.hocon, resolvedManifest);
+        if (resolvedNetUrl.protocol === "https:" || resolvedNetUrl.protocol === "http:") {
+          try {
+            const nRes = await fetch(resolvedNetUrl.href, {
+              credentials: "omit",
+              referrerPolicy: "no-referrer",
+              signal: ctrl.signal,
+            });
+            if (nRes.ok) {
+              netDoc = (await nRes.json()) as AgentNetworkDoc;
+            }
+          } catch {
+            netDoc = null;
+          }
         }
       }
-      setReport(auditOpenAgenticSite(targetUrl, manifest, netDoc));
+      setReport(auditOpenAgenticSite(resolvedManifest.href, manifest, netDoc));
     } catch (err) {
-      setAuditError(err instanceof Error ? err.message : String(err));
+      if ((err as { name?: string })?.name === "AbortError") return;
+      const msg = err instanceof Error ? err.message : String(err);
+      setAuditError(
+        msg.includes("Failed to fetch")
+          ? "CORS or network error fetching manifest — target origin may not allow browser CORS."
+          : msg
+      );
     } finally {
+      window.clearTimeout(timer);
       setLoadingAudit(false);
     }
   };
 
   useEffect(() => {
-    void runLiveAudit("./agent-manifest.json");
+    void runLiveAudit(manifestUrl);
+    return () => abortRef.current?.abort();
   }, []);
 
   const handleAuditSubmit = (e: FormEvent) => {
@@ -84,11 +128,15 @@ export default function App() {
     const q = query.trim();
     if (!q) return;
 
-    // Detect cross-network peer delegation -> enforce Trust-Boundary Consent Modal!
-    if (/(kyoto|arashiyama|route|transit|station|icoca|suica|peer)/i.test(q)) {
+    // Detect Kyoto transit peer delegation (explicit transit keywords, NOT generic "peer" policy queries!)
+    if (/(kyoto|arashiyama|step-free|wheelchair|sagano|icoca|suica|pasmo|\btransit\b)/i.test(q)) {
+      const targetPeerUrl = "./kyoto_transit_concierge.network.json";
+      const check = isOriginAllowedByManifest(targetPeerUrl, manifestUrl, auditedManifest);
       setPendingConsent({
         peerName: "Kyoto Accessible Transit Peer (kyoto_transit_concierge)",
-        peerNetworkUrl: "./kyoto_transit_concierge.network.json",
+        peerNetworkUrl: check.resolvedUrl,
+        resolvedOrigin: check.origin,
+        allowlistVerdict: check.allowed ? `ALLOWLISTED (${check.origin})` : `BLOCKED (${check.reason})`,
         delegatedQuery: q,
         maxSteps: 6,
       });
@@ -102,13 +150,17 @@ export default function App() {
         agent: "mesh_orchestrator",
         origin: "caller:meshdock_verifier",
         action: "delegate -> spec_conformance_auditor",
-        detail: `Audited ${manifestUrl} locally inside browser tab.`,
+        detail: `Audited ${manifestUrl} locally inside browser tab (conformant=${String(
+          report?.conformant ?? false
+        )}).`,
         credentialBytesForwarded: 0,
       },
     ]);
     setAgentResponse(
       report
-        ? `Local front-man \`mesh_orchestrator\` confirmed **${report.brand}** passed **${report.passed}/${report.total} (${report.score}%)** Worldwide Agentic Web MVP Profile 0.3 checks.`
+        ? `Local front-man \`mesh_orchestrator\` confirmed ${report.brand} is ${
+            report.conformant ? "CONFORMANT" : "NON-CONFORMANT"
+          } (${report.passed}/${report.total}, ${report.score}%) under Worldwide Agentic Web MVP Profile 0.3.`
         : "Run a manifest audit on the left to inspect conformance details."
     );
   };
@@ -118,9 +170,29 @@ export default function App() {
     const req = pendingConsent;
     setPendingConsent(null);
 
-    // Fetch real published peer .network.json via browser fetch
+    // Enforce runtime allowed_peers boundary BEFORE making any network request!
+    const boundary = isOriginAllowedByManifest(req.peerNetworkUrl, manifestUrl, auditedManifest);
+    if (!boundary.allowed) {
+      setTraceSteps([
+        {
+          step: 0,
+          agent: "trust_boundary_sentinel",
+          origin: "caller:meshdock_verifier",
+          action: "ALLOWLIST_BLOCKED (Fail-Closed)",
+          detail: boundary.reason,
+          credentialBytesForwarded: 0,
+        },
+      ]);
+      setAgentResponse(`Blocked by trust_boundary_sentinel: ${boundary.reason}`);
+      return;
+    }
+
     try {
-      const peerRes = await fetch(req.peerNetworkUrl);
+      const peerRes = await fetch(boundary.resolvedUrl, {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+      if (!peerRes.ok) throw new Error(`Peer HTTP ${peerRes.status}`);
       const peerDoc = (await peerRes.json()) as AgentNetworkDoc;
       const peerRun = runDeterministicPeerTransit(req.delegatedQuery);
       setTraceSteps([
@@ -128,17 +200,19 @@ export default function App() {
           step: 0,
           agent: "mesh_orchestrator",
           origin: "caller:meshdock_verifier",
-          action: "CONSENT_GRANTED -> load peer network",
-          detail: `Loaded ${req.peerNetworkUrl} (tools=${peerDoc.tools?.length ?? 0}, max_steps=${
-            peerDoc.max_steps ?? req.maxSteps
-          }). Visitor BYOK router key strictly isolated (0 B forwarded).`,
+          action: "CONSENT_GRANTED -> load verified peer network",
+          detail: `Verified ${boundary.origin} in allowed_peers; fetched ${boundary.resolvedUrl} (tools=${
+            peerDoc.tools?.length ?? 0
+          }, max_steps=${String(peerDoc.max_steps ?? req.maxSteps)}). 0 credential bytes forwarded.`,
           credentialBytesForwarded: 0,
         },
         ...peerRun.steps,
       ]);
       setAgentResponse(peerRun.summary);
-    } catch {
-      setAgentResponse("Failed to load peer agent network JSON.");
+    } catch (err) {
+      setAgentResponse(
+        `Failed to load peer agent network JSON (${err instanceof Error ? err.message : "network error"}).`
+      );
     }
   };
 
@@ -200,7 +274,7 @@ export default function App() {
             onClick={() => setShowRouterBox((s) => !s)}
           >
             <KeyRound size={12} />
-            {byokKey ? "BYOK Otari Connected" : "BYOK Router (Otari)"}
+            {byokKey ? "BYOK Key (Tab-Isolated)" : "Deterministic Mock · BYOK"}
           </button>
         </div>
       </header>

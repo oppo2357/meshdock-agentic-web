@@ -37,12 +37,11 @@
   ],
   "llm_router": {
     "base_url": "https://api.otari.ai/api/v1",
-    "mock": false,
+    "mock": true,
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://oppo2357.github.io",
-    "https://raw.githubusercontent.com"
+    "https://oppo2357.github.io"
   ],
   "peer_policy": {
     "mode": "allowlist",
